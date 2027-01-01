@@ -1,0 +1,5 @@
+Project report
+
+The mini-agent project started on 31 December 2026.
+Total cost so far: 0 rupees, because the model runs locally.
+Next goal: add more tools.

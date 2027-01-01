@@ -2,6 +2,8 @@
 import re
 import sys
 
+from ollama_model import ollama_model
+from storage import load, save
 from tools import run_tool
 
 MAX_STEPS = 8
@@ -30,8 +32,20 @@ def _use(name, arguments):
     return {"stop_reason": "tool_use", "content": [block]}
 
 
-def run_agent(task, model=rule_model):
-    messages = [{"role": "user", "content": task}]
+def default_model(messages):
+    """Use Ollama, or fall back to the simple rules if it fails."""
+    try:
+        return ollama_model(messages)
+    except OSError as error:
+        print(f"[Ollama unavailable: {error}. Using simple rules.]", file=sys.stderr)
+        return rule_model(messages)
+
+
+def run_agent(task, model=default_model, messages=None):
+    """Answer one task. Pass the same messages list again to keep history."""
+    if messages is None:
+        messages = []
+    messages.append({"role": "user", "content": task})
     for _ in range(MAX_STEPS):
         reply = model(messages)
         messages.append({"role": "assistant", "content": reply["content"]})
@@ -46,6 +60,39 @@ def run_agent(task, model=rule_model):
     return "Stopped: step limit reached."
 
 
+def recent(messages, turns=6):
+    """Keep only the last few turns, starting at a user question."""
+    starts = [i for i, m in enumerate(messages) if m["role"] == "user" and isinstance(m["content"], str)]
+    return messages[starts[-turns]:] if len(starts) > turns else messages
+
+
+def ask(task):
+    """Answer a task, remembering the conversation between runs."""
+    history = recent(load("history.json", []))
+    answer = run_agent(task, messages=history)
+    save("history.json", history)
+    return answer
+
+
+def chat():
+    print("Chat with your agent. Type 'reset' to forget the chat, 'exit' to quit.")
+    while True:
+        try:
+            task = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if task.lower() in ("exit", "quit"):
+            break
+        if task.lower() == "reset":
+            save("history.json", [])
+            print("Chat history cleared. Notes and to-dos are kept.")
+        elif task:
+            print("Agent:", ask(task))
+
+
 if __name__ == "__main__":
-    task = " ".join(sys.argv[1:]) or input("Task: ")
-    print(run_agent(task))
+    if sys.argv[1:]:
+        print(ask(" ".join(sys.argv[1:])))
+    else:
+        chat()
