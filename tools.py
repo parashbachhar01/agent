@@ -5,6 +5,7 @@ from datetime import datetime
 
 from documents import list_files, read_file, search_documents
 from notes import add_todo, complete_todo, list_todos, save_note, search_notes
+from publishing import publish_post, send_message
 
 
 def _tool(tool_name, description, /, **properties):
@@ -25,6 +26,8 @@ TOOLS = [
     _tool("list_files", "List the user's documents."),
     _tool("read_file", "Read one document, for example to summarize it.", name="string"),
     _tool("search_documents", "Find passages in the documents that answer a question.", query="string"),
+    _tool("publish_post", "Publish a post. A human must approve it.", text="string"),
+    _tool("send_message", "Send a message to someone. A human must approve it.", to="string", text="string"),
 ]
 
 OPS = {
@@ -57,7 +60,7 @@ FUNCTIONS = {
     f.__name__: f
     for f in (
         calculate, current_time, save_note, search_notes, add_todo,
-        list_todos, complete_todo, list_files, read_file, search_documents,
+        list_todos, complete_todo, list_files, read_file, search_documents, publish_post, send_message,
     )
 }
 

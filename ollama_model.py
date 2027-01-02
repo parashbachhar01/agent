@@ -53,7 +53,9 @@ def ollama_model(messages):
         URL, data=json.dumps(body).encode(), headers={"content-type": "application/json"}
     )
     with urllib.request.urlopen(request, timeout=300) as response:
-        message = json.load(response)["message"]
+        data = json.load(response)
+    message = data["message"]
+    tokens = data.get("prompt_eval_count", 0) + data.get("eval_count", 0)
 
     content = []
     if message.get("content"):
@@ -69,4 +71,4 @@ def ollama_model(messages):
                 "input": function["arguments"],
             }
         )
-    return {"stop_reason": "tool_use" if calls else "end_turn", "content": content}
+    return {"stop_reason": "tool_use" if calls else "end_turn", "content": content, "tokens": tokens}

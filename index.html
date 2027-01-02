@@ -68,6 +68,18 @@
     color: #fff; font: inherit; font-weight: 600; cursor: pointer;
   }
   #send:disabled { opacity: .5; cursor: default; }
+  .tests { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
+  .tests small { color: var(--muted); }
+  .tests button, .card button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 999px; padding: .3rem .8rem; font: inherit; cursor: pointer;
+  }
+  .tests button:disabled { opacity: .5; cursor: default; }
+  .note, .card {
+    border: 1px solid #d99a00; border-radius: 12px; padding: .65rem .9rem;
+    margin: 0 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .card div { display: flex; gap: .5rem; margin-top: .5rem; }
 </style>
 </head>
 <body>
@@ -98,6 +110,13 @@
 
 <footer>
   <div class="wrap">
+    <div class="tests">
+      <small>Test guardrails:</small>
+      <button type="button" data-test="steps">Step limit</button>
+      <button type="button" data-test="tools">Allowed tools</button>
+      <button type="button" data-test="cost">Cost cap</button>
+      <button type="button" data-test="approval">Approval</button>
+    </div>
     <form id="form">
       <textarea id="input" rows="1" placeholder="Message mini-agent..." aria-label="Message"></textarea>
       <button id="send">Send</button>
@@ -129,25 +148,81 @@ function addMessage(who, text) {
   return bubble;
 }
 
-async function ask(message) {
+const TESTS = {
+  steps: "What is 25 * 4?",
+  tools: "Save a note: my exam is on Friday",
+  cost: "What time is it?",
+  approval: "Publish a post saying: Hello from my agent!"
+};
+
+function post(url, body) {
+  return fetch(url, {
+    method: "POST",
+    headers: {"content-type": "application/json"},
+    body: JSON.stringify(body)
+  });
+}
+
+function addBox(className, text) {
+  $("welcome")?.remove();
+  const box = document.createElement("div");
+  box.className = className;
+  box.textContent = text;
+  log.appendChild(box);
+  main.scrollTop = main.scrollHeight;
+  return box;
+}
+
+function showApproval(pending) {
+  const card = addBox("card", "Approval needed: " + pending.name + "\n" +
+    JSON.stringify(pending.arguments, null, 2));
+  card.id = "approval-" + pending.id;
+  const row = document.createElement("div");
+  for (const [label, allow] of [["Approve", true], ["Reject", false]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = async () => {
+      row.textContent = allow ? "You approved this." : "You rejected this.";
+      await post("/approve", {id: pending.id, allow});
+    };
+    row.appendChild(button);
+  }
+  card.appendChild(row);
+  main.scrollTop = main.scrollHeight;
+}
+
+async function checkApproval() {
+  try {
+    const pending = await (await fetch("/pending")).json();
+    if (pending && !$("approval-" + pending.id)) showApproval(pending);
+  } catch (error) {}
+}
+
+function setBusy(value) {
+  busy = send.disabled = value;
+  document.querySelectorAll(".tests button").forEach((b) => b.disabled = value);
+}
+
+async function ask(message, test) {
   if (busy || !message) return;
-  busy = send.disabled = true;
+  setBusy(true);
   input.value = "";
   input.style.height = "auto";
   addMessage("you", message);
   const reply = addMessage("agent", "");
   reply.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  const timer = setInterval(checkApproval, 700);
   try {
-    const response = await fetch("/chat", {
-      method: "POST",
-      headers: {"content-type": "application/json"},
-      body: JSON.stringify({message})
-    });
-    reply.textContent = (await response.json()).answer;
+    const data = await (await post("/chat", {message, test})).json();
+    for (const event of data.events || []) addBox("note", event);
+    reply.textContent = data.answer;
+    log.appendChild(reply.parentElement);
   } catch (error) {
     reply.textContent = "Could not reach the server. Is web.py running?";
   }
-  busy = send.disabled = false;
+  clearInterval(timer);
+  setBusy(false);
   main.scrollTop = main.scrollHeight;
   input.focus();
 }
@@ -166,6 +241,8 @@ input.addEventListener("input", () => {
   input.style.height = "auto";
   input.style.height = input.scrollHeight + "px";
 });
+document.querySelectorAll(".tests button").forEach((button) =>
+  button.addEventListener("click", () => ask(TESTS[button.dataset.test], button.dataset.test)));
 document.querySelectorAll(".chips button").forEach((chip) =>
   chip.addEventListener("click", () => ask(chip.textContent)));
 input.focus();

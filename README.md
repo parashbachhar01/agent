@@ -35,6 +35,25 @@ Your files and saved data are not committed to Git.
 
 If Ollama is not reachable, simple rules handle arithmetic and the time only.
 
+## Guardrails
+
+| Guardrail | Default | Change with |
+|---|---|---|
+| Step limit (model calls per task) | 8 | `MAX_STEPS` |
+| Allowed tools | all listed in `guardrails.py` | `ALLOWED_TOOLS=calculate,current_time` |
+| Cost cap per task (checked before each model call) | $0.05 | `COST_CAP`, `PRICE_PER_1K` |
+| Human approval | send and publish tools | `NEEDS_APPROVAL` in `guardrails.py` |
+
+The price is pretend, because the local model is free. Sending and publishing only
+write to `data/outbox.json`. On the web page, Approve and Reject buttons appear,
+and there is a test button for each guardrail.
+
+Demo of all four (no Ollama needed):
+
+```bash
+python demo.py
+```
+
 ## Test
 
 ```bash
